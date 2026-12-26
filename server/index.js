@@ -127,14 +127,17 @@ app.post('/api/ai/tanglish', async (req, res) => {
   }
 
   const prompt = [
-    'Write fresh, original Tanglish (Tamil written using English letters) lines for a virtual concert.',
-    'Use only the song title and artist as high-level inspiration for broad mood or theme.',
-    'Do not quote, translate, paraphrase, reconstruct, or imitate any existing song lyrics or recognizable lines.',
-    'Create 8 to 12 short, catchy lines with natural spoken Tamil phrasing, written in Latin letters.',
-    'Do not include explanations, headings, or the original song lyrics. Output only the original Tanglish lines.',
-    'Song title: ' + title,
-    'Artist: ' + (artist || 'Unknown')
-  ].join('\n');
+    'You are a Tamil film-song lyricist who writes natural Tanglish.',
+    'Create a complete, original Tanglish song lyric inspired by the selected track title, its likely theme, and the artist context.',
+    'This is NOT the real song and must NOT reproduce, translate, paraphrase, continue, or imitate any existing lyrics, melody-specific phrasing, or signature lines.',
+    'Make the new lyric clearly about the idea or emotion suggested by the title, rather than generic love or random motivational words.',
+    'Write 3 short stanzas with a catchy repeated original pallavi/hook. Give 12 to 16 lyric lines total.',
+    'Every lyric line must be Tamil language written in English letters (Tanglish). Do not write Tamil script, English sentences, explanations, headings, labels, or stage directions.',
+    'Use conversational Chennai-friendly spoken Tamil, natural word order, vivid imagery, and simple end rhymes. Avoid awkward invented words and filler.',
+    'Return only the lyrics, one line per line.',
+    'Selected song title: ' + title,
+    'Artist / performer context: ' + (artist || 'Not provided')
+  ].join('\\n');
 
   try {
     const response = await axios.post(
