@@ -66,9 +66,12 @@ function StageLights({ isPlaying, environment }) {
     if (light1.current && light2.current) {
       light1.current.position.x = Math.sin(t * (isPlaying ? 3 : 0.5)) * 4;
       light2.current.position.x = -Math.sin(t * (isPlaying ? 3 : 0.5)) * 4;
+      const pulse = isPlaying ? 27 + Math.abs(Math.sin(t * 5.5)) * 22 : 12;
+      light1.current.intensity = pulse;
+      light2.current.intensity = pulse * (isPlaying ? 0.88 : 1);
     }
   });
-  return <><ambientLight intensity={0.6} /><pointLight ref={light1} position={[3, 5, 3]} intensity={isPlaying ? 35 : 12} color={colors[0]} /><pointLight ref={light2} position={[-3, 5, 3]} intensity={isPlaying ? 35 : 12} color={colors[1]} /><spotLight position={[0, 7, 2]} angle={0.5} penumbra={1} intensity={25} color="#38bdf8" /></>;
+  return <><ambientLight intensity={0.6} /><pointLight ref={light1} position={[3, 5, 3]} intensity={12} color={colors[0]} /><pointLight ref={light2} position={[-3, 5, 3]} intensity={isPlaying ? 35 : 12} color={colors[1]} /><spotLight position={[0, 7, 2]} angle={0.5} penumbra={1} intensity={25} color="#38bdf8" /></>;
 }
 
 function readLocalAvatar(value) {
