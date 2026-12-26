@@ -74,6 +74,60 @@ function StageLights({ isPlaying, environment }) {
   return <><ambientLight intensity={0.6} /><pointLight ref={light1} position={[3, 5, 3]} intensity={12} color={colors[0]} /><pointLight ref={light2} position={[-3, 5, 3]} intensity={isPlaying ? 35 : 12} color={colors[1]} /><spotLight position={[0, 7, 2]} angle={0.5} penumbra={1} intensity={25} color="#38bdf8" /></>;
 }
 
+function VenueSet({ environment }) {
+  const sets = {
+    festival: { floor: '#24113c', trim: '#f472b6', accent: '#a855f7' },
+    stadium: { floor: '#08213b', trim: '#38bdf8', accent: '#2563eb' },
+    beach: { floor: '#4a2b19', trim: '#fbbf24', accent: '#fb923c' },
+    rooftop: { floor: '#21152f', trim: '#e879f9', accent: '#c084fc' },
+    club: { floor: '#062d2a', trim: '#2dd4bf', accent: '#10b981' }
+  };
+  const c = sets[environment] || sets.festival;
+  return <>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.015, 0]}>
+      <circleGeometry args={[7, 64]} />
+      <meshStandardMaterial color={c.floor} metalness={0.35} roughness={0.72} />
+    </mesh>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.12, 0]}>
+      <ringGeometry args={[3.7, 3.85, 64]} />
+      <meshBasicMaterial color={c.trim} />
+    </mesh>
+    {environment === 'stadium' && <>
+      {[0, 1, 2].map((n) => <mesh key={n} rotation={[0, 0, 0]} position={[0, 1.2 + n * 0.72, -3.8 - n * 0.18]}>
+        <torusGeometry args={[4.2 + n * 0.25, 0.09, 8, 64, Math.PI]} />
+        <meshStandardMaterial color={c.trim} emissive={c.trim} emissiveIntensity={1.4} />
+      </mesh>)}
+      {[-1, 1].map((side) => <mesh key={side} position={[side * 4.2, 2.2, -1.8]}>
+        <boxGeometry args={[0.22, 4.4, 0.22]} />
+        <meshStandardMaterial color={c.accent} emissive={c.accent} emissiveIntensity={1.2} />
+      </mesh>)}
+    </>}
+    {environment === 'beach' && <>
+      <mesh position={[3.7, 3.4, -4.5]}><sphereGeometry args={[0.8, 24, 24]} /><meshBasicMaterial color="#fbbf24" /></mesh>
+      {[-3.5, -2.2, 2.4, 3.6].map((x, i) => <mesh key={i} position={[x, 0.8, -4.1]}>
+        <coneGeometry args={[0.35, 2.3, 8]} /><meshStandardMaterial color="#9a6b3f" />
+      </mesh>)}
+    </>}
+    {environment === 'rooftop' && <>
+      {[-4.2, -3, -1.8, 1.8, 3, 4.2].map((x, i) => <mesh key={i} position={[x, 1.2 + (i % 3) * 0.5, -4.5]}>
+        <boxGeometry args={[0.8, 2.4 + (i % 3) * 0.8, 0.7]} />
+        <meshStandardMaterial color="#172554" emissive={c.accent} emissiveIntensity={0.28} />
+      </mesh>)}
+    </>}
+    {environment === 'club' && <>
+      {[-3.8, -2.5, 2.5, 3.8].map((x) => <mesh key={x} position={[x, 2.1, -3.3]} rotation={[0, 0, x * 0.08]}>
+        <boxGeometry args={[0.12, 4.2, 0.12]} /><meshStandardMaterial color={c.trim} emissive={c.trim} emissiveIntensity={3} />
+      </mesh>)}
+    </>}
+    {environment === 'festival' && <>
+      {[-4, 4].map((x) => <group key={x} position={[x, 1.5, -2.5]}>
+        <mesh><boxGeometry args={[0.22, 3.4, 0.22]} /><meshStandardMaterial color="#312e81" emissive={c.accent} emissiveIntensity={1.1} /></mesh>
+        <mesh position={[0, 1.85, 0]}><boxGeometry args={[1.1, 0.18, 0.18]} /><meshStandardMaterial color={c.trim} emissive={c.trim} emissiveIntensity={2} /></mesh>
+      </group>)}
+    </>}
+  </>;
+}
+
 function readLocalAvatar(value) {
   if (typeof value !== 'string' || !value.startsWith('local-avatar:')) return null;
   try { return JSON.parse(value.slice('local-avatar:'.length)); } catch { return null; }
@@ -83,12 +137,21 @@ export default function ConcertStage3D({ users, isPlaying, environment = 'festiv
   const palette = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#8b5cf6'];
   return (
     <div className="w-full h-full rounded-2xl overflow-hidden bg-gradient-to-b from-indigo-950 via-slate-900 to-black border border-indigo-500/30 relative">
-      <Canvas camera={{ position: [0, 2.1, 5.2], fov: 48 }}><color attach="background" args={[environment === "beach" ? "#21162a" : environment === "stadium" ? "#07172b" : environment === "club" ? "#061c1b" : "#09091c"]} />
+      <Canvas camera={{ position: [0, 2.1, 6.1], fov: 48 }}><color attach="background" args={[environment === "beach" ? "#4b2b19" : environment === "stadium" ? "#03152b" : environment === "club" ? "#021b19" : environment === "rooftop" ? "#160d2a" : "#09051c"]} />
+        <fog attach="fog" args={[environment === 'beach' ? '#9a5b32' : environment === 'stadium' ? '#07172b' : environment === 'club' ? '#062d2a' : '#160d2a', 8, 19]} />
         <StageLights isPlaying={isPlaying} environment={environment} />
-        {lightSticks.slice(-12).map((stick, index) => <mesh key={stick.id || index} position={[-2.8 + (index % 6) * 1.1, 0.7 + (Math.floor(index / 6) * 0.25), -1.6]}><cylinderGeometry args={[0.035, 0.035, 0.75, 8]} /><meshStandardMaterial color={stick.color || "#22d3ee"} emissive={stick.color || "#22d3ee"} emissiveIntensity={3} /></mesh>)}
+        <VenueSet environment={environment} />
+        {lightSticks.slice(-16).map((stick, index) => {
+          const x = -3.1 + (index % 8) * 0.88;
+          const z = 2.4 + Math.floor(index / 8) * 0.42;
+          return <group key={stick.id || index} position={[x, 0.72, z]} rotation={[0, 0, (index % 2 ? -1 : 1) * 0.12]}>
+            <mesh><cylinderGeometry args={[0.065, 0.065, 0.95, 12]} /><meshStandardMaterial color={stick.color || '#22d3ee'} emissive={stick.color || '#22d3ee'} emissiveIntensity={5} toneMapped={false} /></mesh>
+            <pointLight color={stick.color || '#22d3ee'} intensity={2.2} distance={2.8} decay={2} />
+          </group>;
+        })}
         <Sparkles count={isPlaying ? 120 : 30} scale={8} size={isPlaying ? 3 : 1.5} speed={isPlaying ? 1.5 : 0.3} color="#a855f7" />
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}><cylinderGeometry args={[3.6, 3.8, 0.2, 64]} /><meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.2} /></mesh>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.11, 0]}><ringGeometry args={[3.4, 3.55, 64]} /><meshBasicMaterial color={isPlaying ? '#ec4899' : '#6366f1'} /></mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}><cylinderGeometry args={[3.6, 3.8, 0.2, 64]} /><meshStandardMaterial color={environment === 'beach' ? '#6b4228' : environment === 'stadium' ? '#102b45' : environment === 'club' ? '#063b37' : '#0f172a'} metalness={0.65} roughness={0.28} /></mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.11, 0]}><ringGeometry args={[3.4, 3.55, 64]} /><meshBasicMaterial color={environment === 'beach' ? '#fbbf24' : environment === 'stadium' ? '#38bdf8' : environment === 'club' ? '#2dd4bf' : environment === 'rooftop' ? '#e879f9' : '#ec4899'} /></mesh>
         {users.map((u, idx) => {
           const pos = [(idx - (users.length - 1) / 2) * 1.45, 0.1, 0];
           const custom = readLocalAvatar(u.avatarUrl);
@@ -99,7 +162,8 @@ export default function ConcertStage3D({ users, isPlaying, environment = 'festiv
         <ContactShadows opacity={0.6} scale={10} blur={2} far={4} />
         <OrbitControls enablePan={false} maxPolarAngle={Math.PI / 2.05} minDistance={3} maxDistance={8} />
       </Canvas>
-      <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full text-xs font-medium text-indigo-300">{isPlaying ? '🕺 AI Avatars Dancing Live to Beat' : '⏸️ Stage Idle — Play a Song to Dance'}</div>
+      <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-md px-3 py-1.5 rounded-full text-xs font-bold text-indigo-200">{isPlaying ? '🕺 AI Avatars Dancing Live to Beat' : '⏸️ Stage Idle — Play a Song to Dance'}</div>
+      <div className="absolute top-3 right-3 bg-black/70 backdrop-blur-md border border-white/15 px-3 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider text-cyan-200">{environment} venue · {lightSticks.length} light sticks</div>
     </div>
   );
 }
