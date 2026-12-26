@@ -116,6 +116,41 @@ app.get('/api/lyrics', async (req, res) => {
   });
 });
 
+
+app.post('/api/ai/tanglish', async (req, res) => {
+  const title = String(req.body?.title || '').trim().slice(0, 200);
+  const artist = String(req.body?.artist || '').trim().slice(0, 160);
+  if (!title) return res.status(400).json({ error: 'A song title is required.' });
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return res.status(503).json({ error: 'AI Tanglish is not activated yet. Add a GEMINI_API_KEY to the concert-room API service in Render to enable it.' });
+  }
+
+  const prompt = [
+    'Write fresh, original Tanglish (Tamil written using English letters) lines for a virtual concert.',
+    'Use only the song title and artist as high-level inspiration for broad mood or theme.',
+    'Do not quote, translate, paraphrase, reconstruct, or imitate any existing song lyrics or recognizable lines.',
+    'Create 8 to 12 short, catchy lines with natural spoken Tamil phrasing, written in Latin letters.',
+    'Do not include explanations, headings, or the original song lyrics. Output only the original Tanglish lines.',
+    'Song title: ' + title,
+    'Artist: ' + (artist || 'Unknown')
+  ].join('\\n');
+
+  try {
+    const response = await axios.post(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      { contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.9, maxOutputTokens: 500 } },
+      { params: { key: apiKey }, timeout: 25000 }
+    );
+    const generated = response.data?.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim();
+    if (!generated) return res.status(502).json({ error: 'The AI did not return Tanglish lines. Please try again.' });
+    return res.json({ title, artist, lyrics: generated, source: 'AI-generated original Tanglish' });
+  } catch (error) {
+    console.error('AI Tanglish generation failed:', error.response?.data || error.message);
+    return res.status(502).json({ error: 'AI Tanglish generation failed. Please try again in a moment.' });
+  }
+});
+
 app.post('/api/upload', upload.single('media'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   res.json({ url: `/uploads/${req.file.filename}`, title: req.file.originalname.replace(/\.[^/.]+$/, ''), mimetype: req.file.mimetype });
