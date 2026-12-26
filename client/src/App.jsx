@@ -43,15 +43,21 @@ export default function App() {
       setRoomState((prev) => ({ ...prev, media: { ...prev.media, isPlaying, currentTime, mode } }));
       if (ytPlayerRef.current) {
         const player = ytPlayerRef.current;
-        if (Math.abs(player.getCurrentTime() - currentTime) > 2) player.seekTo(currentTime, true);
-        isPlaying ? player.playVideo() : player.pauseVideo();
+        try {
+          if (Number.isFinite(currentTime) && Math.abs(player.getCurrentTime() - currentTime) > 1.5) player.seekTo(currentTime, true);
+          if (isPlaying) player.playVideo(); else player.pauseVideo();
+      } catch (error) { console.warn('YouTube playback sync failed:', error); }
       }
       if (localMediaRef.current) {
         const el = localMediaRef.current;
-        if (Math.abs(el.currentTime - currentTime) > 2) el.currentTime = currentTime;
-        isPlaying ? el.play().catch(() => {}) : el.pause();
+        try {
+          if (Number.isFinite(currentTime) && Math.abs(el.currentTime - currentTime) > 1.5) el.currentTime = currentTime;
+          if (isPlaying) el.play().catch((error) => console.warn('Media playback was blocked:', error));
+          else el.pause();
+        } catch (error) { console.warn('Uploaded media sync failed:', error); }
       }
-      setTimeout(() => { isRemoteSync.current = false; }, 400);
+      // Ignore the player events caused by applying this remote command.
+      setTimeout(() => { isRemoteSync.current = false; }, 1500);
     });
     return () => {
       socket.off('room-state');
@@ -133,8 +139,26 @@ export default function App() {
   };
   const broadcastPlayback = (isPlaying, currentTime, mode = roomState.media?.mode) => {
     if (isRemoteSync.current) return;
-    setRoomState((prev) => ({ ...prev, media: { ...prev.media, isPlaying, currentTime, mode } }));
-    socket.emit('playback-control', { roomId, isPlaying, currentTime, mode });
+    const safeTime = Number.isFinite(currentTime) ? currentTime : 0;
+    // Apply the command on the controller too; the server relays it to everyone else.
+    isRemoteSync.current = true;
+    setRoomState((prev) => ({ ...prev, media: { ...prev.media, isPlaying, currentTime: safeTime, mode } }));
+    if (ytPlayerRef.current) {
+      try {
+        if (Math.abs(ytPlayerRef.current.getCurrentTime() - safeTime) > 1.5) ytPlayerRef.current.seekTo(safeTime, true);
+        if (isPlaying) ytPlayerRef.current.playVideo(); else ytPlayerRef.current.pauseVideo();
+      } catch (error) { console.warn('Could not control YouTube playback:', error); }
+    }
+    if (localMediaRef.current) {
+      const el = localMediaRef.current;
+      try {
+        if (Math.abs(el.currentTime - safeTime) > 1.5) el.currentTime = safeTime;
+        if (isPlaying) el.play().catch((error) => console.warn('Browser blocked playback:', error));
+        else el.pause();
+      } catch (error) { console.warn('Could not control uploaded media:', error); }
+    }
+    socket.emit('playback-control', { roomId, isPlaying, currentTime: safeTime, mode });
+    setTimeout(() => { isRemoteSync.current = false; }, 1500);
   };
   const copyRoomCode = async () => {
     try { await navigator.clipboard.writeText(roomId); setCopied(true); setTimeout(() => setCopied(false), 2000); }
@@ -203,8 +227,8 @@ export default function App() {
           <div className="flex-1 min-h-[320px]"><ConcertStage3D users={users} isPlaying={!!media?.isPlaying} /></div>
           <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between gap-2"><div className="min-w-0"><p className="text-xs text-indigo-400 font-semibold">NOW PLAYING (SYNCED)</p><h3 className="font-bold text-sm truncate">{media?.title || 'No song selected'}</h3></div><div className="flex items-center gap-1.5 bg-slate-800 p-1 rounded-xl"><button onClick={() => broadcastPlayback(media?.isPlaying, media?.currentTime || 0, 'video')} className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${media?.mode !== 'audio' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}><Video className="inline w-3.5 h-3.5" /> Video</button><button onClick={() => broadcastPlayback(media?.isPlaying, media?.currentTime || 0, 'audio')} className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${media?.mode === 'audio' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}><Headphones className="inline w-3.5 h-3.5" /> Audio</button></div></div>
-            {media?.source === 'youtube' && media?.videoId && <div className={media?.mode === 'audio' ? 'h-0 overflow-hidden' : 'rounded-xl overflow-hidden w-full min-h-[320px] md:min-h-[440px] xl:min-h-[520px]'}><YouTube videoId={media.videoId} opts={{ width: '100%', height: '480', playerVars: { autoplay: 1, controls: 1, rel: 0 } }} onReady={(e) => { ytPlayerRef.current = e.target; }} onPlay={(e) => broadcastPlayback(true, e.target.getCurrentTime())} onPause={(e) => broadcastPlayback(false, e.target.getCurrentTime())} /></div>}
-            {media?.source === 'upload' && media?.fileUrl && <video ref={localMediaRef} src={media.fileUrl} controls autoPlay className={`w-full rounded-xl bg-black ${media?.mode === 'audio' ? 'h-12' : 'h-48'}`} onPlay={(e) => broadcastPlayback(true, e.target.currentTime)} onPause={(e) => broadcastPlayback(false, e.target.currentTime)} />}
+            {media?.source === 'youtube' && media?.videoId && <div className={media?.mode === 'audio' ? 'h-0 overflow-hidden' : 'rounded-xl overflow-hidden w-full min-h-[320px] md:min-h-[440px] xl:min-h-[520px]'}><YouTube videoId={media.videoId} opts={{ width: '100%', height: '480', playerVars: { autoplay: 1, controls: 1, rel: 0 } }} onReady={(e) => { ytPlayerRef.current = e.target; const current = roomState.media || {}; if (current.source === 'youtube' && current.videoId === media.videoId) { isRemoteSync.current = true; if (current.isPlaying) e.target.playVideo(); else e.target.pauseVideo(); if (Number.isFinite(current.currentTime) && current.currentTime > 1) e.target.seekTo(current.currentTime, true); setTimeout(() => { isRemoteSync.current = false; }, 1500); } }} onPlay={(e) => { if (!isRemoteSync.current) broadcastPlayback(true, e.target.getCurrentTime()); }} onPause={(e) => { if (!isRemoteSync.current) broadcastPlayback(false, e.target.getCurrentTime()); }} /></div>}
+            {media?.source === 'upload' && media?.fileUrl && <video ref={localMediaRef} src={media.fileUrl} controls autoPlay className={`w-full rounded-xl bg-black ${media?.mode === 'audio' ? 'h-12' : 'h-48'}`} onLoadedMetadata={(e) => { const current = roomState.media || {}; if (current.source === 'upload') { isRemoteSync.current = true; e.target.currentTime = Number.isFinite(current.currentTime) ? current.currentTime : 0; if (current.isPlaying) e.target.play().catch(() => {}); else e.target.pause(); setTimeout(() => { isRemoteSync.current = false; }, 1500); } }} onPlay={(e) => { if (!isRemoteSync.current) broadcastPlayback(true, e.target.currentTime); }} onPause={(e) => { if (!isRemoteSync.current) broadcastPlayback(false, e.target.currentTime); }} />}
             {media?.source && <div className="flex items-center justify-center gap-3 pt-1"><button onClick={() => { const current = ytPlayerRef.current?.getCurrentTime?.() || localMediaRef.current?.currentTime || 0; broadcastPlayback(!media.isPlaying, current); }} className="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-500 font-bold text-xs flex items-center gap-2">{media.isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}{media.isPlaying ? 'Pause for Everyone' : 'Play for Everyone'}</button></div>}
           </section>
         </main>
