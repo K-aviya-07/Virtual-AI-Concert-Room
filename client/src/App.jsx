@@ -4,7 +4,7 @@ import axios from 'axios';
 import YouTube from 'react-youtube';
 import {
   Music, Youtube, Upload, Users, Search, Play, Pause, UserPlus,
-  Sparkles, FileText, Video, Headphones, Copy, Check
+  Sparkles, Video, Headphones, Copy, Check, Radio, Disc3, UsersRound, Music2
 } from 'lucide-react';
 import ConcertStage3D from './components/ConcertStage3D';
 import AvatarCreatorModal from './components/AvatarCreatorModal';
@@ -26,27 +26,13 @@ export default function App() {
   const [suggestions, setSuggestions] = useState([]);
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
-  const [lyricsData, setLyricsData] = useState({ title: 'Select a song', artist: '', lyrics: 'Choose a YouTube track or upload your own song to automatically load lyrics here.' });
-  const [loadingLyrics, setLoadingLyrics] = useState(false);
-  const [tanglishData, setTanglishData] = useState({ title: '', lyrics: '', status: 'idle' });
-  const [loadingTanglish, setLoadingTanglish] = useState(false);
-  const [playbackClock, setPlaybackClock] = useState(0);
-  const tanglishRequestRef = useRef(0);
-  const activeLyricsLineRef = useRef(null);
-  const lastScrolledLyricsLineRef = useRef(-1);
   const ytPlayerRef = useRef(null);
   const localMediaRef = useRef(null);
   const isRemoteSync = useRef(false);
 
   useEffect(() => {
     socket.on('room-state', setRoomState);
-    socket.on('media-updated', (media) => {
-      setRoomState((prev) => ({ ...prev, media }));
-      if (media?.title) {
-        fetchLyrics(media.title, media.artist || '');
-        generateTanglish(media.title, media.artist || '');
-      }
-    });
+    socket.on('media-updated', (media) => setRoomState((prev) => ({ ...prev, media })));
     socket.on('playback-synced', ({ isPlaying, currentTime, mode }) => {
       isRemoteSync.current = true;
       setRoomState((prev) => ({ ...prev, media: { ...prev.media, isPlaying, currentTime, mode } }));
@@ -87,29 +73,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      try {
-        if (ytPlayerRef.current?.getCurrentTime) setPlaybackClock(ytPlayerRef.current.getCurrentTime() || 0);
-        else if (localMediaRef.current) setPlaybackClock(localMediaRef.current.currentTime || 0);
-        else setPlaybackClock(Number(roomState.media?.currentTime) || 0);
-      } catch { setPlaybackClock(Number(roomState.media?.currentTime) || 0); }
-    }, 250);
-    return () => clearInterval(timer);
-  }, [roomState.media?.currentTime, roomState.media?.source, roomState.media?.videoId]);
-
-  useEffect(() => {
-    const lines = (tanglishData.lyrics || '').split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
-    if (!lines.length) return;
-    let duration = 180;
-    try { duration = ytPlayerRef.current?.getDuration?.() || localMediaRef.current?.duration || 180; } catch {}
-    const index = Math.min(lines.length - 1, Math.max(0, Math.floor((playbackClock / Math.max(duration, 1)) * lines.length)));
-    if (roomState.media?.isPlaying && index !== lastScrolledLyricsLineRef.current && activeLyricsLineRef.current) {
-      activeLyricsLineRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      lastScrolledLyricsLineRef.current = index;
-    }
-  }, [playbackClock, tanglishData.lyrics]);
-
   const handleCreateRoom = () => {
     const generatedId = Math.random().toString(36).substring(2, 8).toUpperCase();
     setRoomId(generatedId);
@@ -138,40 +101,10 @@ export default function App() {
     } catch { alert('Failed to search YouTube.'); }
     finally { setIsSearching(false); }
   };
-  const generateTanglish = async (songTitle, artistName = '') => {
-    if (!songTitle) return;
-    const requestId = ++tanglishRequestRef.current;
-    setLoadingTanglish(true);
-    setTanglishData({ title: songTitle, lyrics: '', status: 'generating' });
-    try {
-      const res = await axios.post(`${SERVER_URL}/api/ai/tanglish`, { title: songTitle, artist: artistName });
-      if (requestId === tanglishRequestRef.current) {
-        setTanglishData({ title: res.data.title || songTitle, lyrics: res.data.lyrics || '', status: 'ready' });
-      }
-    } catch (error) {
-      if (requestId === tanglishRequestRef.current) {
-        const message = error.response?.data?.error || 'AI Tanglish generation is temporarily unavailable.';
-        setTanglishData({ title: songTitle, lyrics: message, status: 'error' });
-      }
-    } finally {
-      if (requestId === tanglishRequestRef.current) setLoadingTanglish(false);
-    }
-  };
-  const fetchLyrics = async (songTitle, artistName = '') => {
-    setLoadingLyrics(true);
-    try {
-      const res = await axios.get(`${SERVER_URL}/api/lyrics`, { params: { title: songTitle, artist: artistName } });
-      setLyricsData(res.data);
-    } catch {
-      setLyricsData({ title: songTitle, artist: '', lyrics: 'Unable to load lyrics right now.' });
-    } finally { setLoadingLyrics(false); }
-  };
   const handleSelectYouTubeSong = (video) => {
     const media = { source: 'youtube', videoId: video.id, fileUrl: null, title: video.title, artist: video.author || '', isPlaying: true, currentTime: 0, mode: 'video' };
     setRoomState((prev) => ({ ...prev, media }));
     socket.emit('select-media', { roomId, media });
-    fetchLyrics(video.title, video.author || '');
-    generateTanglish(video.title, video.author || '');
     setStep('concert');
   };
   const handleFileUpload = async (e) => {
@@ -185,8 +118,6 @@ export default function App() {
       const media = { source: 'upload', videoId: null, fileUrl: `${SERVER_URL}${res.data.url}`, title: res.data.title, isPlaying: true, currentTime: 0, mode: isVideo ? 'video' : 'audio' };
       setRoomState((prev) => ({ ...prev, media }));
       socket.emit('select-media', { roomId, media });
-      fetchLyrics(res.data.title);
-      generateTanglish(res.data.title);
       setStep('concert');
     } catch { alert('File upload failed.'); }
   };
@@ -219,8 +150,8 @@ export default function App() {
   };
 
   if (step === 'lobby') return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-950 flex items-center justify-center p-4">
-      <div className="max-w-lg w-full bg-slate-900/90 border border-indigo-500/30 rounded-3xl p-8 shadow-2xl space-y-6">
+    <div className="min-h-screen concert-backdrop flex items-center justify-center flex items-center justify-center p-4">
+      <div className="max-w-xl w-full concert-panel rounded-[2rem] p-8 md:p-10 shadow-2xl space-y-7">
         <div className="text-center space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-semibold"><Sparkles className="w-4 h-4" /> AI 3D Concert Experience</div>
           <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-indigo-400 to-pink-400 bg-clip-text text-transparent">Virtual AI Concert Room</h1>
@@ -228,7 +159,7 @@ export default function App() {
         </div>
         <div className="space-y-3">
           <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">Your Stage Name</label>
-          <input type="text" placeholder="Enter your name..." value={userName} onChange={(e) => setUserName(e.target.value)} className="w-full px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 focus:border-indigo-500 focus:outline-none" />
+          <input type="text" placeholder="Enter your name..." value={userName} onChange={(e) => setUserName(e.target.value)} className="w-full px-4 py-3 rounded-xl bg-slate-950/60 border border-white/10 focus:border-fuchsia-400 focus:outline-none" />
           <button onClick={() => setShowAvatarModal(true)} className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:opacity-95 font-semibold flex items-center justify-center gap-2 transition shadow-lg"><UserPlus className="w-5 h-5" />{avatarUrl ? 'Customize 3D Avatar Again ✓' : 'Create 3D Bitmoji Avatar (Ready Player Me)'}</button>
         </div>
         <div className="border-t border-slate-800 pt-5 space-y-4">
@@ -245,8 +176,8 @@ export default function App() {
 
   const { users = [], media = {} } = roomState;
   if (step === 'source-select') return (
-    <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-5">
-      <div className="w-full max-w-2xl bg-slate-900 border border-indigo-500/30 rounded-3xl p-8 space-y-6">
+    <div className="min-h-screen concert-backdrop text-white flex items-center justify-center p-5">
+      <div className="w-full max-w-2xl concert-panel rounded-[2rem] p-8 space-y-6">
         <button onClick={() => setStep('lobby')} className="text-sm text-slate-400 hover:text-white">← Back to lobby</button>
         <div className="text-center"><Music className="w-12 h-12 mx-auto text-indigo-400" /><h2 className="text-3xl font-bold mt-3">Choose Your Music</h2><p className="text-slate-400 mt-2">Room <span className="font-mono text-indigo-300">{roomId}</span></p></div>
         <div className="grid sm:grid-cols-2 gap-4">
@@ -258,34 +189,56 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col">
-      <header className="px-4 py-3 border-b border-slate-800 bg-slate-900/80 flex flex-wrap items-center justify-between gap-3">
+    <div className="min-h-screen concert-backdrop text-white flex flex-col">
+      <header className="px-5 py-4 border-b border-white/10 bg-slate-950/55 backdrop-blur-2xl shadow-lg shadow-black/10 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3"><div className="p-2 rounded-xl bg-indigo-600"><Music className="w-5 h-5" /></div><div><h1 className="font-extrabold">Virtual AI Concert Room</h1><p className="text-xs text-slate-400">Room: <span className="font-mono text-indigo-300">{roomId}</span></p></div></div>
         <div className="flex items-center gap-2"><span className="text-xs text-slate-400 flex items-center gap-1"><Users className="w-4 h-4" />{users.length} online</span><button onClick={copyRoomCode} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold flex items-center gap-1">{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}{copied ? 'Copied' : 'Copy code'}</button><button onClick={() => setStep('source-select')} className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-semibold">Switch Source</button><button onClick={() => setStep('lobby')} className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-semibold">Leave room</button></div>
       </header>
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4">
-        <aside className="lg:col-span-3 bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col gap-4 min-h-[300px]">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 p-4 md:p-6 max-w-[1800px] w-full mx-auto">
+        <aside className="lg:col-span-3 concert-panel rounded-3xl p-4 flex flex-col gap-4 min-h-[300px]">
           <div className="flex gap-2">
             <button onClick={() => setSelectedSource('youtube')} className={`flex-1 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${selectedSource === 'youtube' ? 'bg-rose-600 text-white' : 'bg-slate-800 text-slate-400'}`}><Youtube className="w-4 h-4" /> YouTube</button>
             <label className="flex-1 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-indigo-600 text-slate-200 cursor-pointer"><Upload className="w-4 h-4" /> Own Music<input type="file" accept="audio/*,video/*" onChange={handleFileUpload} className="hidden" /></label>
           </div>
           {selectedSource === 'youtube' && <>
-            <div className="relative"><div className="flex gap-1.5"><input type="text" placeholder="Search song on YouTube..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleSearchYouTube()} className="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" /><button onClick={() => handleSearchYouTube()} className="px-3 py-2 rounded-xl bg-indigo-600"><Search className="w-4 h-4" /></button></div>
+            <div className="relative"><div className="flex gap-1.5"><input type="text" placeholder="Search song on YouTube..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleSearchYouTube()} className="w-full px-3 py-2 rounded-xl bg-slate-950/60 border border-white/10 text-sm focus:border-fuchsia-400 focus:ring-2 focus:ring-fuchsia-400/20 outline-none" /><button onClick={() => handleSearchYouTube()} className="px-3 py-2 rounded-xl bg-indigo-600"><Search className="w-4 h-4" /></button></div>
               {suggestions.length > 0 && <div className="absolute left-0 right-0 mt-1 bg-slate-800 border border-slate-700 rounded-xl shadow-xl z-20 overflow-hidden">{suggestions.slice(0, 6).map((item, i) => <button key={i} onClick={() => { setSearchQuery(item); handleSearchYouTube(item); }} className="w-full text-left px-3 py-2 text-xs hover:bg-indigo-600/40 flex items-center gap-2 border-b border-slate-700/50"><Search className="w-3 h-3 text-slate-400" /><span>{item}</span></button>)}</div>}
             </div>
-            <div className="flex-1 overflow-y-auto space-y-2 pr-1">{isSearching && <p className="text-xs text-slate-400 text-center py-4">Searching...</p>}{searchResults.map((video) => <button key={video.id} onClick={() => handleSelectYouTubeSong(video)} className="w-full flex items-center gap-2.5 p-2 rounded-xl bg-slate-800/60 hover:bg-indigo-600/30 border border-slate-800 text-left"><img src={video.thumbnail} alt={video.title} className="w-16 h-11 object-cover rounded-lg flex-shrink-0" /><div className="min-w-0 flex-1"><p className="text-xs font-semibold line-clamp-2">{video.title}</p><p className="text-[11px] text-slate-400 mt-0.5">{video.duration}</p></div></button>)}</div>
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1">{isSearching && <p className="text-xs text-slate-400 text-center py-4">Searching...</p>}{searchResults.map((video) => <button key={video.id} onClick={() => handleSelectYouTubeSong(video)} className="w-full flex items-center gap-2.5 p-2 rounded-xl bg-white/[0.045] hover:bg-fuchsia-500/10 border border-white/[0.07] text-left"><img src={video.thumbnail} alt={video.title} className="w-16 h-11 object-cover rounded-lg flex-shrink-0" /><div className="min-w-0 flex-1"><p className="text-xs font-semibold line-clamp-2">{video.title}</p><p className="text-[11px] text-slate-400 mt-0.5">{video.duration}</p></div></button>)}</div>
           </>}
         </aside>
         <main className="lg:col-span-6 flex flex-col gap-4 min-h-[500px]">
           <div className="flex-1 min-h-[320px]"><ConcertStage3D users={users} isPlaying={!!media?.isPlaying} /></div>
-          <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <section className="concert-panel rounded-3xl p-4 md:p-5 space-y-4">
             <div className="flex items-center justify-between gap-2"><div className="min-w-0"><p className="text-xs text-indigo-400 font-semibold">NOW PLAYING (SYNCED)</p><h3 className="font-bold text-sm truncate">{media?.title || 'No song selected'}</h3></div><div className="flex items-center gap-1.5 bg-slate-800 p-1 rounded-xl"><button onClick={() => broadcastPlayback(media?.isPlaying, media?.currentTime || 0, 'video')} className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${media?.mode !== 'audio' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}><Video className="inline w-3.5 h-3.5" /> Video</button><button onClick={() => broadcastPlayback(media?.isPlaying, media?.currentTime || 0, 'audio')} className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${media?.mode === 'audio' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}><Headphones className="inline w-3.5 h-3.5" /> Audio</button></div></div>
             {media?.source === 'youtube' && media?.videoId && <div className={media?.mode === 'audio' ? 'h-0 overflow-hidden' : 'rounded-xl overflow-hidden w-full min-h-[320px] md:min-h-[440px] xl:min-h-[520px]'}><YouTube videoId={media.videoId} opts={{ width: '100%', height: '480', playerVars: { autoplay: 1, controls: 1, rel: 0 } }} onReady={(e) => { ytPlayerRef.current = e.target; const current = roomState.media || {}; if (current.source === 'youtube' && current.videoId === media.videoId) { isRemoteSync.current = true; if (current.isPlaying) e.target.playVideo(); else e.target.pauseVideo(); if (Number.isFinite(current.currentTime) && current.currentTime > 1) e.target.seekTo(current.currentTime, true); setTimeout(() => { isRemoteSync.current = false; }, 1500); } }} onPlay={(e) => { if (!isRemoteSync.current) broadcastPlayback(true, e.target.getCurrentTime()); }} onPause={(e) => { if (!isRemoteSync.current) broadcastPlayback(false, e.target.getCurrentTime()); }} /></div>}
             {media?.source === 'upload' && media?.fileUrl && <video ref={localMediaRef} src={media.fileUrl} controls autoPlay className={`w-full rounded-xl bg-black ${media?.mode === 'audio' ? 'h-12' : 'h-48'}`} onLoadedMetadata={(e) => { const current = roomState.media || {}; if (current.source === 'upload') { isRemoteSync.current = true; e.target.currentTime = Number.isFinite(current.currentTime) ? current.currentTime : 0; if (current.isPlaying) e.target.play().catch(() => {}); else e.target.pause(); setTimeout(() => { isRemoteSync.current = false; }, 1500); } }} onPlay={(e) => { if (!isRemoteSync.current) broadcastPlayback(true, e.target.currentTime); }} onPause={(e) => { if (!isRemoteSync.current) broadcastPlayback(false, e.target.currentTime); }} />}
             {media?.source && <div className="flex items-center justify-center gap-3 pt-1"><button onClick={() => { const current = ytPlayerRef.current?.getCurrentTime?.() || localMediaRef.current?.currentTime || 0; broadcastPlayback(!media.isPlaying, current); }} className="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-500 font-bold text-xs flex items-center gap-2">{media.isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}{media.isPlaying ? 'Pause for Everyone' : 'Play for Everyone'}</button></div>}
           </section>
         </main>
-        <aside className="lg:col-span-3 flex flex-col gap-4 min-h-[300px]"><section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col min-h-[220px]"><div className="flex items-center gap-2 pb-3 border-b border-slate-800"><FileText className="w-5 h-5 text-pink-400" /><div><h3 className="font-bold text-sm">Auto Lyrics</h3><p className="text-[11px] text-slate-400 truncate max-w-[200px]">{lyricsData.title}</p></div></div><div className="flex-1 overflow-y-auto pt-3 pr-1 text-sm leading-relaxed text-slate-200 whitespace-pre-line">{loadingLyrics ? <p className="text-slate-400 text-xs animate-pulse">Fetching lyrics automatically...</p> : lyricsData.unavailable ? (tanglishData.status === "ready" ? <>{tanglishData.lyrics}<p className="text-xs text-indigo-300 pt-3">Original AI-generated Tanglish is shown because catalog lyrics were unavailable.</p></> : loadingTanglish ? <p className="text-slate-400 text-xs animate-pulse">Original Tanglish lyrics are being generated automatically...</p> : tanglishData.status === "error" ? <p className="text-amber-300 text-xs">{tanglishData.lyrics}</p> : lyricsData.lyrics) : lyricsData.lyrics}</div></section><section className="bg-slate-900 border border-indigo-500/30 rounded-2xl p-4 flex flex-col min-h-[260px]"><div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800"><div className="flex items-center gap-2"><Sparkles className="w-5 h-5 text-indigo-300" /><div><h3 className="font-bold text-sm">AI Tanglish Lyrics</h3><p className="text-[11px] text-slate-400">Original AI-created Tamil-in-English lines</p></div></div><button onClick={() => generateTanglish(media?.title || lyricsData.title, media?.artist || "")} disabled={!media?.title || loadingTanglish} className="px-2.5 py-1.5 rounded-lg bg-indigo-600 disabled:opacity-50 text-[11px] font-semibold">{loadingTanglish ? "Creating..." : "Regenerate"}</button></div><div className="flex-1 overflow-y-auto pt-3 pr-1 text-sm leading-relaxed text-slate-200" onScroll={() => {}}>{loadingTanglish ? <p className="text-slate-400 text-xs animate-pulse">Creating full-length original Tanglish lyrics...</p> : tanglishData.lyrics ? (() => { const lines = tanglishData.lyrics.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean); const duration = ytPlayerRef.current?.getDuration?.() || localMediaRef.current?.duration || 180; const activeIndex = Math.min(lines.length - 1, Math.max(0, Math.floor((playbackClock / Math.max(duration, 1)) * lines.length))); return <div className="space-y-2">{lines.map((line, index) => <div key={index} ref={index === activeIndex ? activeLyricsLineRef : null} className={`rounded-lg px-3 py-2 transition-all duration-200 ${media?.isPlaying && index === activeIndex ? 'bg-indigo-500/25 border border-indigo-400 text-white font-bold scale-[1.01]' : 'border border-transparent text-slate-300'}`}>{line}</div>)}</div>; })() : <p className="text-slate-400 text-xs">Play a song to automatically create full-length original Tanglish lyrics.</p>}</div><p className="text-[10px] text-slate-500 pt-2">Original AI-written Tanglish. Highlight timing is estimated across the track, not word-for-word vocal alignment.</p></section></aside>
+        <aside className="lg:col-span-3 flex flex-col gap-4 min-h-[300px]">
+          <section className="concert-panel rounded-3xl p-5 flex flex-col gap-4">
+            <div className="flex items-center justify-between">
+              <div><p className="eyebrow">THE CROWD</p><h2 className="text-lg font-extrabold mt-1">Live audience</h2></div>
+              <span className="live-pill"><span className="live-dot" /> LIVE</span>
+            </div>
+            <div className="crowd-count"><UsersRound className="w-5 h-5 text-fuchsia-300" /><span className="text-3xl font-black">{users.length}</span><span className="text-sm text-slate-400">people in this room</span></div>
+            <div className="space-y-2">
+              {users.length ? users.map((person) => <div key={person.id} className="audience-row"><div className="avatar-orb">{person.avatarUrl ? <img src={person.avatarUrl} alt="" className="w-full h-full object-cover rounded-full" /> : (person.name || 'G').slice(0,1).toUpperCase()}</div><span className="text-sm font-semibold truncate">{person.name || 'Guest'}</span><span className="ml-auto text-[10px] uppercase tracking-wider text-emerald-300">Connected</span></div>) : <p className="text-sm text-slate-500 text-center py-3">Waiting for your friends to join…</p>}
+            </div>
+          </section>
+          <section className="concert-panel rounded-3xl p-5 flex-1">
+            <div className="flex items-center gap-2"><Disc3 className="w-5 h-5 text-fuchsia-300" /><p className="eyebrow">YOUR CONCERT</p></div>
+            <h3 className="text-xl font-extrabold mt-3">Make it a moment.</h3>
+            <p className="text-sm leading-6 text-slate-400 mt-2">Bring your friends together, take the stage with your avatar, and enjoy the music in sync.</p>
+            <div className="mt-5 rounded-2xl bg-gradient-to-br from-indigo-500/20 via-fuchsia-500/10 to-cyan-500/10 border border-white/10 p-4">
+              <div className="flex items-center gap-2 text-fuchsia-200"><Radio className="w-4 h-4" /><span className="text-xs font-bold uppercase tracking-widest">Room status</span></div>
+              <p className="text-sm font-semibold mt-2">{media?.source ? (media?.isPlaying ? 'The show is live' : 'Show is paused') : 'Your stage is ready'}</p>
+              <p className="text-xs text-slate-400 mt-1">{media?.source ? 'Playback is shared with everyone in this room.' : 'Choose a track or upload your own media to begin.'}</p>
+            </div>
+            <div className="mt-4 flex items-center gap-2 text-xs text-slate-500"><Music2 className="w-4 h-4 text-cyan-300" /> Music. Friends. One stage.</div>
+          </section>
+        </aside>
       </div>
       {showAvatarModal && <AvatarCreatorModal onClose={() => setShowAvatarModal(false)} onAvatarCreated={handleAvatarCreated} />}
     </div>
