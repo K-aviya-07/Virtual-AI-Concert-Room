@@ -1,10 +1,12 @@
 <div align="center">
 
-![Virtual AI Concert Room](https://capsule-render.vercel.app/api?type=waving&color=0:141e30,45:6a11cb,100:2575fc&height=220&section=header&text=Virtual%20AI%20Concert%20Room&fontSize=42&fontColor=ffffff&fontAlignY=36&desc=Step%20into%20a%20shared%20virtual%20music%20experience&descAlignY=58&descSize=16)
+<img src="docs/images/app-icon.svg" width="104" alt="Virtual AI Concert Room app icon" />
 
-### Your own virtual stage. Shared in real time.
+# Virtual AI Concert Room
 
-A web-based concert experience featuring 3D avatars, shared rooms, synchronized playback, and media uploads.
+### Step into the show. Create your avatar. Share the moment.
+
+A browser-based virtual concert experience where people can create a 3D avatar, host or join a room, enjoy shared playback and interact with the crowd.
 
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white)
@@ -14,37 +16,52 @@ A web-based concert experience featuring 3D avatars, shared rooms, synchronized 
 
 </div>
 
+![Virtual AI Concert Room feature showcase — designed illustration, not a live application screenshot](docs/images/readme-showcase.svg)
+
+<p align="center"><sub>Concert-room illustration based on the client and server features in this repository.</sub></p>
+
 ---
 
-## 🎤 Experience overview
+## 🎤 The concert experience
 
-- **3D avatars** — enter the concert space with an avatar experience.
-- **Shared rooms** — join a room-based concert environment.
-- **Synchronized playback** — coordinate playback state between connected participants.
-- **Media uploads** — upload media through the backend.
-- **Real-time communication** — Socket.IO connects the client and server.
+| Feature | Experience |
+| --- | --- |
+| **3D avatar creator** | Create a Bitmoji-style avatar for your concert identity. |
+| **Shared rooms** | Host a room or join friends using a room ID. |
+| **3D concert stage** | Experience a virtual stage with selectable environments. |
+| **Synchronized playback** | Share media playback state with people in the same room. |
+| **Media search & upload** | Search YouTube videos or upload media through the backend. |
+| **Live reactions & light sticks** | Send reactions and wave colorful virtual light sticks. |
+| **Song requests & voting** | Request tracks and vote on the crowd's requests. |
+| **Live chat** | Send messages to other people in the room. |
+| **Concert scheduling** | Create a future event for the room. |
+| **Fan profile** | Track local concert, reaction and request activity. |
 
-## 🧭 Architecture
+## 🧭 How it works
 
-```mermaid
-flowchart LR
- U[Audience] --> C[React + Vite client]
- C <-->|Socket.IO| S[Express server]
- C --> T[Three.js 3D scene]
- C --> M[Media upload requests]
- S --> R[Room and playback events]
- S --> F[Uploaded media storage]
-```
+1. Enter a stage name and create or choose an avatar.
+2. Host a new concert room or join with a room ID.
+3. Select a track or upload media.
+4. Enjoy the 3D stage with other room participants.
+5. React, chat, wave light sticks and vote on song requests.
 
-## 🗂️ Project structure
+## 🏗️ Architecture
 
 ```text
-.
-├── client/    # React + Vite frontend
-└── server/    # Express + Socket.IO backend
+Browser
+  └── React + Vite client
+        ├── Three.js / React Three Fiber stage
+        ├── Socket.IO client
+        └── Media search and upload UI
+                 │
+                 ▼
+          Node.js + Express server
+                 ├── Socket.IO room events
+                 ├── YouTube search endpoints
+                 └── Uploaded media files
 ```
 
-## 🧰 Tech stack
+## 🧰 Technology
 
 | Layer | Technologies |
 | --- | --- |
@@ -54,7 +71,7 @@ flowchart LR
 | Real-time client | Socket.IO Client |
 | Backend | Node.js, Express |
 | Real-time server | Socket.IO |
-| Uploads and requests | Multer, Axios |
+| Uploads and requests | Multer, Axios, yt-search |
 
 ## 🚀 Run locally
 
@@ -66,11 +83,11 @@ npm install
 npm start
 ```
 
-The backend defaults to `http://localhost:5000`.
+The server defaults to `http://localhost:5000`.
 
 ### 2. Start the frontend
 
-In a second terminal:
+Open a second terminal:
 
 ```bash
 cd client
@@ -78,18 +95,37 @@ npm install
 npm run dev
 ```
 
-Set `VITE_SERVER_URL` in the client environment to the backend URL when it differs from the default.
+If your backend is hosted at a different address, set `VITE_SERVER_URL` in the client environment to that server URL before starting/building the client.
 
 ## ☁️ Deployment
 
 - Deploy `server/` as a Node.js service with install command `npm install` and start command `npm start`.
 - Deploy `client/` to Vercel with build command `npm run build` and output directory `dist`.
-- Configure the frontend's `VITE_SERVER_URL` with the public backend URL.
-- Configure CORS and persistent storage appropriate to the production hosting environment.
+- Set the frontend's `VITE_SERVER_URL` to the public backend URL.
+- Configure CORS and persistent storage for the production hosting environment.
 
-## ⚙️ Production notes
+## ⚙️ Production considerations
 
-Room state is currently held in server memory, and uploaded media is stored on the server filesystem. For multi-instance production deployments, use shared persistent room coordination and durable media storage. Do not treat in-memory state or local filesystem uploads as durable across restarts or instances.
+Room state is currently held in server memory, and uploaded media is stored on the server filesystem. This is suitable for a simple single-instance setup, but state and uploads are not durable across restarts or shared automatically across multiple server instances. A production multi-instance deployment should use shared room coordination and durable media storage.
+
+## 📁 Project structure
+
+```text
+.
+├── client/
+│   └── src/
+│       ├── components/
+│       │   ├── AvatarCreatorModal.jsx
+│       │   ├── ConcertFeatures.jsx
+│       │   └── ConcertStage3D.jsx
+│       └── App.jsx
+├── server/
+│   └── index.js
+├── docs/images/
+│   ├── app-icon.svg
+│   └── readme-showcase.svg
+└── README.md
+```
 
 ## 👩‍💻 Author
 
