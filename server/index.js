@@ -128,11 +128,11 @@ app.post('/api/ai/tanglish', async (req, res) => {
 
   const prompt = [
     'You are a Tamil film-song lyricist who writes natural Tanglish.',
-    'Create a complete, original Tanglish song lyric inspired by the selected track title, its likely theme, and the artist context.',
+    'Create a full-length original Tanglish song lyric inspired by the selected track title, its likely theme, and the artist context.',
     'This is NOT the real song and must NOT reproduce, translate, paraphrase, continue, or imitate any existing lyrics, melody-specific phrasing, or signature lines.',
-    'Make the new lyric clearly about the idea or emotion suggested by the title, rather than generic love or random motivational words.',
-    'Write 3 short stanzas with a catchy repeated original pallavi/hook. Give 12 to 16 lyric lines total.',
-    'Every lyric line must be Tamil language written in English letters (Tanglish). Do not write Tamil script, English sentences, explanations, headings, labels, or stage directions.',
+    'Make the new lyric clearly about the idea or emotion suggested by the title, rather than generic love or random motivational words. Build a complete song structure: opening pallavi, 2 charanams/verses, repeatable hook, and a short closing section.',
+    'Write approximately 40 to 48 lyric lines so the result feels like a complete song, not a short sample. Repeat the original pallavi/hook at natural points.',
+    'Every lyric line must be Tamil language written in English letters (Tanglish). Do not write Tamil script, English sentences, explanations, headings, labels, numbering, or stage directions. Put each sung line on its own line.',
     'Use conversational Chennai-friendly spoken Tamil, natural word order, vivid imagery, and simple end rhymes. Avoid awkward invented words and filler.',
     'Return only the lyrics, one line per line.',
     'Selected song title: ' + title,
