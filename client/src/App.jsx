@@ -36,7 +36,7 @@ export default function App() {
     socket.on('room-state', setRoomState);
     socket.on('media-updated', (media) => {
       setRoomState((prev) => ({ ...prev, media }));
-      if (media?.title) fetchLyrics(media.title);
+      if (media?.title) fetchLyrics(media.title, media.artist || '');
     });
     socket.on('playback-synced', ({ isPlaying, currentTime, mode }) => {
       isRemoteSync.current = true;
@@ -100,20 +100,20 @@ export default function App() {
     } catch { alert('Failed to search YouTube.'); }
     finally { setIsSearching(false); }
   };
-  const fetchLyrics = async (songTitle) => {
+  const fetchLyrics = async (songTitle, artistName = '') => {
     setLoadingLyrics(true);
     try {
-      const res = await axios.get(`${SERVER_URL}/api/lyrics`, { params: { title: songTitle } });
+      const res = await axios.get(`${SERVER_URL}/api/lyrics`, { params: { title: songTitle, artist: artistName } });
       setLyricsData(res.data);
     } catch {
       setLyricsData({ title: songTitle, artist: '', lyrics: 'Unable to load lyrics right now.' });
     } finally { setLoadingLyrics(false); }
   };
   const handleSelectYouTubeSong = (video) => {
-    const media = { source: 'youtube', videoId: video.id, fileUrl: null, title: video.title, isPlaying: true, currentTime: 0, mode: 'video' };
+    const media = { source: 'youtube', videoId: video.id, fileUrl: null, title: video.title, artist: video.author || '', isPlaying: true, currentTime: 0, mode: 'video' };
     setRoomState((prev) => ({ ...prev, media }));
     socket.emit('select-media', { roomId, media });
-    fetchLyrics(video.title);
+    fetchLyrics(video.title, video.author || '');
     setStep('concert');
   };
   const handleFileUpload = async (e) => {
