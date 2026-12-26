@@ -44,3 +44,11 @@ input:focus-visible, button:focus-visible { outline: 2px solid #e879f9; outline-
 ::-webkit-scrollbar-track { background: rgba(15,23,42,.35); }
 ::-webkit-scrollbar-thumb { background: linear-gradient(#818cf8,#d946ef); border-radius: 9999px; }
 ::selection { background: rgba(217,70,239,.35); color: white; }
+
+.cinematic-mode { grid-template-columns: minmax(0, 1fr) !important; max-width: 100% !important; }
+.cinematic-mode > aside { display: none !important; }
+.cinematic-mode > main { grid-column: 1 / -1 !important; min-height: calc(100vh - 90px) !important; }
+.cinematic-mode > main > div:first-child { min-height: calc(100vh - 130px) !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
