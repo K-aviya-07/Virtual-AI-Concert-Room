@@ -56,7 +56,9 @@ function StylizedFallbackDancer({ position, name, isPlaying, color = '#6366f1', 
   );
 }
 
-function StageLights({ isPlaying }) {
+function StageLights({ isPlaying, environment }) {
+  const palettes = { festival: ['#ec4899', '#6366f1'], stadium: ['#38bdf8', '#2563eb'], beach: ['#fbbf24', '#fb923c'], rooftop: ['#c084fc', '#f472b6'], club: ['#34d399', '#06b6d4'] };
+  const colors = palettes[environment] || palettes.festival;
   const light1 = useRef();
   const light2 = useRef();
   useFrame(({ clock }) => {
@@ -66,7 +68,7 @@ function StageLights({ isPlaying }) {
       light2.current.position.x = -Math.sin(t * (isPlaying ? 3 : 0.5)) * 4;
     }
   });
-  return <><ambientLight intensity={0.6} /><pointLight ref={light1} position={[3, 5, 3]} intensity={isPlaying ? 35 : 12} color="#ec4899" /><pointLight ref={light2} position={[-3, 5, 3]} intensity={isPlaying ? 35 : 12} color="#6366f1" /><spotLight position={[0, 7, 2]} angle={0.5} penumbra={1} intensity={25} color="#38bdf8" /></>;
+  return <><ambientLight intensity={0.6} /><pointLight ref={light1} position={[3, 5, 3]} intensity={isPlaying ? 35 : 12} color={colors[0]} /><pointLight ref={light2} position={[-3, 5, 3]} intensity={isPlaying ? 35 : 12} color={colors[1]} /><spotLight position={[0, 7, 2]} angle={0.5} penumbra={1} intensity={25} color="#38bdf8" /></>;
 }
 
 function readLocalAvatar(value) {
@@ -74,12 +76,13 @@ function readLocalAvatar(value) {
   try { return JSON.parse(value.slice('local-avatar:'.length)); } catch { return null; }
 }
 
-export default function ConcertStage3D({ users, isPlaying }) {
+export default function ConcertStage3D({ users, isPlaying, environment = 'festival', lightSticks = [] }) {
   const palette = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#8b5cf6'];
   return (
     <div className="w-full h-full rounded-2xl overflow-hidden bg-gradient-to-b from-indigo-950 via-slate-900 to-black border border-indigo-500/30 relative">
-      <Canvas camera={{ position: [0, 2.1, 5.2], fov: 48 }}>
-        <StageLights isPlaying={isPlaying} />
+      <Canvas camera={{ position: [0, 2.1, 5.2], fov: 48 }}><color attach="background" args={[environment === "beach" ? "#21162a" : environment === "stadium" ? "#07172b" : environment === "club" ? "#061c1b" : "#09091c"]} />
+        <StageLights isPlaying={isPlaying} environment={environment} />
+        {lightSticks.slice(-12).map((stick, index) => <mesh key={stick.id || index} position={[-2.8 + (index % 6) * 1.1, 0.7 + (Math.floor(index / 6) * 0.25), -1.6]}><cylinderGeometry args={[0.035, 0.035, 0.75, 8]} /><meshStandardMaterial color={stick.color || "#22d3ee"} emissive={stick.color || "#22d3ee"} emissiveIntensity={3} /></mesh>)}
         <Sparkles count={isPlaying ? 120 : 30} scale={8} size={isPlaying ? 3 : 1.5} speed={isPlaying ? 1.5 : 0.3} color="#a855f7" />
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}><cylinderGeometry args={[3.6, 3.8, 0.2, 64]} /><meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.2} /></mesh>
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.11, 0]}><ringGeometry args={[3.4, 3.55, 64]} /><meshBasicMaterial color={isPlaying ? '#ec4899' : '#6366f1'} /></mesh>
