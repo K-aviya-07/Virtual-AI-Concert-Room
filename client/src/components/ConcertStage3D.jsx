@@ -22,7 +22,7 @@ function ReadyPlayerMeDancer({ url, position, name, isPlaying }) {
   return <group position={position}><group ref={groupRef}><primitive object={clonedScene} scale={1.15} /></group><Text position={[0, 2.35, 0]} fontSize={0.18} color="#a5b4fc" anchorX="center" anchorY="middle">{name}</Text></group>;
 }
 
-function StylizedFallbackDancer({ position, name, isPlaying, color = '#6366f1' }) {
+function StylizedFallbackDancer({ position, name, isPlaying, color = '#6366f1', skinColor = '#fde68a', hairColor = '#1f2937', hairStyle = 'short' }) {
   const groupRef = useRef();
   const leftArmRef = useRef();
   const rightArmRef = useRef();
@@ -43,7 +43,9 @@ function StylizedFallbackDancer({ position, name, isPlaying, color = '#6366f1' }
   });
   return (
     <group position={position}><group ref={groupRef}>
-      <mesh position={[0, 1.65, 0]}><sphereGeometry args={[0.26, 32, 32]} /><meshStandardMaterial color="#fde68a" /></mesh>
+      <mesh position={[0, 1.65, 0]}><sphereGeometry args={[0.26, 32, 32]} /><meshStandardMaterial color={skinColor} /></mesh>
+      <mesh position={[0, hairStyle === 'long' ? 1.58 : 1.82, 0]}><sphereGeometry args={[hairStyle === 'curly' ? 0.29 : 0.265, 20, 16]} /><meshStandardMaterial color={hairColor} /></mesh>
+      {hairStyle === 'long' && <><mesh position={[-0.22, 1.42, 0]}><capsuleGeometry args={[0.07, 0.38, 8, 12]} /><meshStandardMaterial color={hairColor} /></mesh><mesh position={[0.22, 1.42, 0]}><capsuleGeometry args={[0.07, 0.38, 8, 12]} /><meshStandardMaterial color={hairColor} /></mesh></>}
       <mesh position={[0, 1.68, 0.22]}><boxGeometry args={[0.34, 0.09, 0.08]} /><meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={1.5} /></mesh>
       <mesh position={[0, 1.05, 0]}><capsuleGeometry args={[0.24, 0.55, 16, 32]} /><meshStandardMaterial color={color} /></mesh>
       <mesh ref={leftArmRef} position={[-0.36, 1.2, 0]}><capsuleGeometry args={[0.07, 0.45, 8, 16]} /><meshStandardMaterial color={color} /></mesh>
@@ -67,6 +69,11 @@ function StageLights({ isPlaying }) {
   return <><ambientLight intensity={0.6} /><pointLight ref={light1} position={[3, 5, 3]} intensity={isPlaying ? 35 : 12} color="#ec4899" /><pointLight ref={light2} position={[-3, 5, 3]} intensity={isPlaying ? 35 : 12} color="#6366f1" /><spotLight position={[0, 7, 2]} angle={0.5} penumbra={1} intensity={25} color="#38bdf8" /></>;
 }
 
+function readLocalAvatar(value) {
+  if (typeof value !== 'string' || !value.startsWith('local-avatar:')) return null;
+  try { return JSON.parse(value.slice('local-avatar:'.length)); } catch { return null; }
+}
+
 export default function ConcertStage3D({ users, isPlaying }) {
   const palette = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#8b5cf6'];
   return (
@@ -78,13 +85,15 @@ export default function ConcertStage3D({ users, isPlaying }) {
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.11, 0]}><ringGeometry args={[3.4, 3.55, 64]} /><meshBasicMaterial color={isPlaying ? '#ec4899' : '#6366f1'} /></mesh>
         {users.map((u, idx) => {
           const pos = [(idx - (users.length - 1) / 2) * 1.45, 0.1, 0];
+          const custom = readLocalAvatar(u.avatarUrl);
+          if (custom) return <StylizedFallbackDancer key={u.id} position={pos} name={u.name} isPlaying={isPlaying} color={custom.outfitColor || palette[idx % palette.length]} skinColor={custom.skinColor || '#fde68a'} hairColor={custom.hairColor || '#1f2937'} hairStyle={custom.hairStyle || 'short'} />;
           if (u.avatarUrl) return <Suspense key={u.id} fallback={<StylizedFallbackDancer position={pos} name={u.name} isPlaying={isPlaying} color={palette[idx % palette.length]} />}><ReadyPlayerMeDancer url={u.avatarUrl} position={pos} name={u.name} isPlaying={isPlaying} /></Suspense>;
           return <StylizedFallbackDancer key={u.id} position={pos} name={u.name} isPlaying={isPlaying} color={palette[idx % palette.length]} />;
         })}
         <ContactShadows opacity={0.6} scale={10} blur={2} far={4} />
         <OrbitControls enablePan={false} maxPolarAngle={Math.PI / 2.05} minDistance={3} maxDistance={8} />
       </Canvas>
-      <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full text-xs font-medium text-indigo-300 border border-indigo-500/30">{isPlaying ? '🕺 AI Avatars Dancing Live to Beat' : '⏸️ Stage Idle — Play a Song to Dance'}</div>
+      <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full text-xs font-medium text-indigo-300">{isPlaying ? '🕺 AI Avatars Dancing Live to Beat' : '⏸️ Stage Idle — Play a Song to Dance'}</div>
     </div>
   );
 }
