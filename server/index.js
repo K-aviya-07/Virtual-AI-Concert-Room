@@ -49,20 +49,71 @@ app.get('/api/youtube/search', async (req, res) => {
   } catch { res.status(500).json({ error: 'YouTube search failed' }); }
 });
 
+const normLyrics = (v = '') => v.toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+const cleanLyrics = (v = '') => v.replace(/\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]/g, '').trim();
+
 app.get('/api/lyrics', async (req, res) => {
-  const title = req.query.title || '';
-  if (!title) return res.json({ lyrics: 'No song title provided.' });
-  const cleanTitle = title.replace(/\(.*?\)|\[.*?\]|official|video|audio|lyrics|hd|4k|full song|music video/gi, '').replace(/\s+/g, ' ').trim();
-  try {
-    const lrclibRes = await axios.get(`https://lrclib.net/api/search?q=${encodeURIComponent(cleanTitle)}`, { timeout: 6000 });
-    if (lrclibRes.data?.length) {
-      const bestMatch = lrclibRes.data.find((item) => item.plainLyrics) || lrclibRes.data[0];
-      if (bestMatch?.plainLyrics) return res.json({ title: bestMatch.trackName || cleanTitle, artist: bestMatch.artistName || '', lyrics: bestMatch.plainLyrics });
+  const title = String(req.query.title || '').trim();
+  const artist = String(req.query.artist || '').trim();
+  if (!title) return res.json({ title: '', artist, lyrics: 'Choose a song to look up its lyrics.' });
+
+  const cleanTitle = title
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+    .replace(/\b(official|video|audio|lyrics|hd|4k|full song|music video|visualizer)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const parts = cleanTitle.split(/\s+[–—-]\s+/);
+  const lookupArtist = artist || (parts.length > 1 ? parts[0] : '');
+  const lookupTrack = artist && parts.length > 1 ? parts.slice(1).join(' - ') : (parts.length > 1 && !artist ? parts.slice(1).join(' - ') : cleanTitle);
+  const queries = [...new Set([cleanTitle, lookupTrack, [lookupArtist, lookupTrack].filter(Boolean).join(' ')].filter(Boolean))];
+
+  for (const query of queries) {
+    try {
+      const response = await axios.get('https://lrclib.net/api/search', {
+        params: { q: query }, timeout: 7000,
+        headers: { 'User-Agent': 'VirtualAIConcertRoom/1.0 (lyrics lookup)' }
+      });
+      const results = Array.isArray(response.data) ? response.data : [];
+      const wanted = normLyrics(lookupTrack || cleanTitle);
+      const ranked = results.map((item) => {
+        const candidate = normLyrics(item.trackName || '');
+        return { item, score: candidate === wanted ? 3 : (candidate && wanted && (candidate.includes(wanted) || wanted.includes(candidate)) ? 1 : 0) };
+      }).sort((x, y) => y.score - x.score);
+      const found = ranked.find(({ item, score }) => score > 0 && (item.plainLyrics || item.syncedLyrics));
+      if (found) {
+        const item = found.item;
+        return res.json({
+          title: item.trackName || lookupTrack || cleanTitle,
+          artist: item.artistName || lookupArtist,
+          lyrics: item.plainLyrics || cleanLyrics(item.syncedLyrics),
+          source: 'LRCLIB'
+        });
+      }
+    } catch (error) {
+      console.warn('LRCLIB lookup failed:', error.message);
     }
-    res.json({ title: cleanTitle, artist: '', lyrics: `Lyrics not found automatically for "${cleanTitle}".\n\nEnjoy the beat and dance along in the concert room!` });
-  } catch {
-    res.json({ title: cleanTitle, artist: '', lyrics: `Could not fetch lyrics right now for "${cleanTitle}".` });
   }
+
+  if (lookupArtist && lookupTrack) {
+    try {
+      const response = await axios.get(
+        'https://api.lyrics.ovh/v1/' + encodeURIComponent(lookupArtist) + '/' + encodeURIComponent(lookupTrack),
+        { timeout: 7000 }
+      );
+      if (response.data?.lyrics) return res.json({
+        title: lookupTrack, artist: lookupArtist, lyrics: response.data.lyrics, source: 'lyrics.ovh'
+      });
+    } catch (error) {
+      console.warn('lyrics.ovh lookup failed:', error.message);
+    }
+  }
+
+  return res.json({
+    title: lookupTrack || cleanTitle,
+    artist: lookupArtist,
+    lyrics: 'Lyrics for "' + (lookupTrack || cleanTitle) + '" were not found in the available free catalogs. Try the exact song title and artist, or another version of the track.',
+    unavailable: true
+  });
 });
 
 app.post('/api/upload', upload.single('media'), (req, res) => {
