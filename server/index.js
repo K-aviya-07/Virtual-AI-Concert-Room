@@ -58,7 +58,9 @@ io.on('connection', (socket) => {
   socket.on('join-room', ({ roomId, userName, avatarUrl }) => {
     if (!roomId) return;
     socket.join(roomId);
-    if (!rooms.has(roomId)) rooms.set(roomId, { hostId: socket.id, users: [], media: { source: null, videoId: null, fileUrl: null, title: 'No song selected', isPlaying: false, currentTime: 0, mode: 'video' } });
+    if (!rooms.has(roomId)) rooms.set(roomId, { hostId: socket.id, users: [], media: { source: null, videoId: null, fileUrl: null, title: 'No song selected', isPlaying: false, currentTime: 0, mode: 'video' }, features: { chat: [], reactions: [], requests: [], environment: 'festival', lightSticks: [], event: null } });
+    const roomFeatures = rooms.get(roomId);
+    if (!roomFeatures.features) roomFeatures.features = { chat: [], reactions: [], requests: [], environment: 'festival', lightSticks: [], event: null };
     const room = rooms.get(roomId);
     const userObj = { id: socket.id, name: userName || 'Guest Dancer', avatarUrl: avatarUrl || '' };
     const existingIdx = room.users.findIndex((u) => u.id === socket.id);
@@ -85,6 +87,48 @@ io.on('connection', (socket) => {
     if (typeof currentTime === 'number') room.media.currentTime = currentTime;
     if (mode) room.media.mode = mode;
     socket.to(roomId).emit('playback-synced', { isPlaying: room.media.isPlaying, currentTime: room.media.currentTime, mode: room.media.mode });
+  });
+  socket.on('room-action', (payload = {}) => {
+    const { roomId, action } = payload;
+    const room = rooms.get(roomId);
+    if (!room || !socket.rooms.has(roomId) || !room.features) return;
+    const user = room.users.find((item) => item.id === socket.id);
+    const name = (user?.name || 'Guest').slice(0, 32);
+    const features = room.features;
+    if (action === 'chat') {
+      const text = typeof payload.text === 'string' ? payload.text.trim().slice(0, 240) : '';
+      if (!text) return;
+      features.chat.push({ id: socket.id + '-' + Date.now(), name, text, createdAt: Date.now() });
+      features.chat = features.chat.slice(-50);
+    } else if (action === 'reaction') {
+      const allowed = ['❤️', '🔥', '👏', '🎉', '😍', '🤘'];
+      if (!allowed.includes(payload.emoji)) return;
+      features.reactions.push({ id: socket.id + '-' + Date.now(), name, emoji: payload.emoji });
+      features.reactions = features.reactions.slice(-12);
+    } else if (action === 'request') {
+      const title = typeof payload.title === 'string' ? payload.title.trim().slice(0, 100) : '';
+      if (!title || features.requests.length >= 30) return;
+      features.requests.push({ id: socket.id + '-' + Date.now(), title, name, votes: [] });
+    } else if (action === 'vote') {
+      const request = features.requests.find((item) => item.id === payload.requestId);
+      if (!request) return;
+      request.votes = Array.isArray(request.votes) ? request.votes : [];
+      request.votes = request.votes.includes(socket.id) ? request.votes.filter((id) => id !== socket.id) : [...request.votes, socket.id];
+    } else if (action === 'environment') {
+      const allowed = ['festival', 'stadium', 'beach', 'rooftop', 'club'];
+      if (!allowed.includes(payload.environment)) return;
+      features.environment = payload.environment;
+    } else if (action === 'lightstick') {
+      const color = typeof payload.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(payload.color) ? payload.color : '#22d3ee';
+      features.lightSticks.push({ id: socket.id + '-' + Date.now(), name, color });
+      features.lightSticks = features.lightSticks.slice(-20);
+    } else if (action === 'schedule') {
+      const title = typeof payload.title === 'string' ? payload.title.trim().slice(0, 80) : '';
+      const date = typeof payload.date === 'string' ? Date.parse(payload.date) : NaN;
+      if (!title || !Number.isFinite(date) || date <= Date.now()) return;
+      features.event = { title, date: new Date(date).toISOString(), createdBy: name };
+    } else return;
+    io.to(roomId).emit('room-state', room);
   });
   socket.on('disconnect', () => {
     rooms.forEach((room, roomId) => {
