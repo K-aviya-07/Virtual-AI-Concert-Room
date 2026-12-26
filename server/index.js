@@ -134,7 +134,7 @@ app.post('/api/ai/tanglish', async (req, res) => {
     'Do not include explanations, headings, or the original song lyrics. Output only the original Tanglish lines.',
     'Song title: ' + title,
     'Artist: ' + (artist || 'Unknown')
-  ].join('\\n');
+  ].join('\n');
 
   try {
     const response = await axios.post(
