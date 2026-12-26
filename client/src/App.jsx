@@ -28,6 +28,9 @@ export default function App() {
   const [isSearching, setIsSearching] = useState(false);
   const [lyricsData, setLyricsData] = useState({ title: 'Select a song', artist: '', lyrics: 'Choose a YouTube track or upload your own song to automatically load lyrics here.' });
   const [loadingLyrics, setLoadingLyrics] = useState(false);
+  const [tanglishData, setTanglishData] = useState({ title: '', lyrics: '', status: 'idle' });
+  const [loadingTanglish, setLoadingTanglish] = useState(false);
+  const tanglishRequestRef = useRef(0);
   const ytPlayerRef = useRef(null);
   const localMediaRef = useRef(null);
   const isRemoteSync = useRef(false);
@@ -36,7 +39,10 @@ export default function App() {
     socket.on('room-state', setRoomState);
     socket.on('media-updated', (media) => {
       setRoomState((prev) => ({ ...prev, media }));
-      if (media?.title) fetchLyrics(media.title, media.artist || '');
+      if (media?.title) {
+        fetchLyrics(media.title, media.artist || '');
+        generateTanglish(media.title, media.artist || '');
+      }
     });
     socket.on('playback-synced', ({ isPlaying, currentTime, mode }) => {
       isRemoteSync.current = true;
@@ -106,6 +112,25 @@ export default function App() {
     } catch { alert('Failed to search YouTube.'); }
     finally { setIsSearching(false); }
   };
+  const generateTanglish = async (songTitle, artistName = '') => {
+    if (!songTitle) return;
+    const requestId = ++tanglishRequestRef.current;
+    setLoadingTanglish(true);
+    setTanglishData({ title: songTitle, lyrics: '', status: 'generating' });
+    try {
+      const res = await axios.post(`${SERVER_URL}/api/ai/tanglish`, { title: songTitle, artist: artistName });
+      if (requestId === tanglishRequestRef.current) {
+        setTanglishData({ title: res.data.title || songTitle, lyrics: res.data.lyrics || '', status: 'ready' });
+      }
+    } catch (error) {
+      if (requestId === tanglishRequestRef.current) {
+        const message = error.response?.data?.error || 'AI Tanglish generation is temporarily unavailable.';
+        setTanglishData({ title: songTitle, lyrics: message, status: 'error' });
+      }
+    } finally {
+      if (requestId === tanglishRequestRef.current) setLoadingTanglish(false);
+    }
+  };
   const fetchLyrics = async (songTitle, artistName = '') => {
     setLoadingLyrics(true);
     try {
@@ -120,6 +145,7 @@ export default function App() {
     setRoomState((prev) => ({ ...prev, media }));
     socket.emit('select-media', { roomId, media });
     fetchLyrics(video.title, video.author || '');
+    generateTanglish(video.title, video.author || '');
     setStep('concert');
   };
   const handleFileUpload = async (e) => {
@@ -134,6 +160,7 @@ export default function App() {
       setRoomState((prev) => ({ ...prev, media }));
       socket.emit('select-media', { roomId, media });
       fetchLyrics(res.data.title);
+      generateTanglish(res.data.title);
       setStep('concert');
     } catch { alert('File upload failed.'); }
   };
@@ -232,7 +259,7 @@ export default function App() {
             {media?.source && <div className="flex items-center justify-center gap-3 pt-1"><button onClick={() => { const current = ytPlayerRef.current?.getCurrentTime?.() || localMediaRef.current?.currentTime || 0; broadcastPlayback(!media.isPlaying, current); }} className="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-500 font-bold text-xs flex items-center gap-2">{media.isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}{media.isPlaying ? 'Pause for Everyone' : 'Play for Everyone'}</button></div>}
           </section>
         </main>
-        <aside className="lg:col-span-3 bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col min-h-[300px]"><div className="flex items-center gap-2 pb-3 border-b border-slate-800"><FileText className="w-5 h-5 text-pink-400" /><div><h3 className="font-bold text-sm">Auto Lyrics</h3><p className="text-[11px] text-slate-400 truncate max-w-[200px]">{lyricsData.title}</p></div></div><div className="flex-1 overflow-y-auto pt-3 pr-1 text-sm leading-relaxed text-slate-200 whitespace-pre-line">{loadingLyrics ? <p className="text-slate-400 text-xs animate-pulse">Fetching lyrics automatically...</p> : lyricsData.lyrics}</div></aside>
+        <aside className="lg:col-span-3 flex flex-col gap-4 min-h-[300px]"><section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col min-h-[220px]"><div className="flex items-center gap-2 pb-3 border-b border-slate-800"><FileText className="w-5 h-5 text-pink-400" /><div><h3 className="font-bold text-sm">Auto Lyrics</h3><p className="text-[11px] text-slate-400 truncate max-w-[200px]">{lyricsData.title}</p></div></div><div className="flex-1 overflow-y-auto pt-3 pr-1 text-sm leading-relaxed text-slate-200 whitespace-pre-line">{loadingLyrics ? <p className="text-slate-400 text-xs animate-pulse">Fetching lyrics automatically...</p> : lyricsData.lyrics}</div></section><section className="bg-slate-900 border border-indigo-500/30 rounded-2xl p-4 flex flex-col min-h-[260px]"><div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800"><div className="flex items-center gap-2"><Sparkles className="w-5 h-5 text-indigo-300" /><div><h3 className="font-bold text-sm">AI Tanglish Lyrics</h3><p className="text-[11px] text-slate-400">Original AI-created Tamil-in-English lines</p></div></div><button onClick={() => generateTanglish(media?.title || lyricsData.title, media?.artist || "")} disabled={!media?.title || loadingTanglish} className="px-2.5 py-1.5 rounded-lg bg-indigo-600 disabled:opacity-50 text-[11px] font-semibold">{loadingTanglish ? "Creating..." : "Regenerate"}</button></div><div className="flex-1 overflow-y-auto pt-3 pr-1 text-sm leading-relaxed text-slate-200 whitespace-pre-line">{loadingTanglish ? <p className="text-slate-400 text-xs animate-pulse">Creating an original Tanglish adaptation...</p> : tanglishData.lyrics || "Play a song to automatically create original Tanglish lyrics inspired by its title and mood."}</div><p className="text-[10px] text-slate-500 pt-2">These are newly generated lines, not the song’s original or translated lyrics.</p></section></aside>
       </div>
       {showAvatarModal && <AvatarCreatorModal onClose={() => setShowAvatarModal(false)} onAvatarCreated={handleAvatarCreated} />}
     </div>
