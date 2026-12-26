@@ -1,0 +1,19 @@
+{
+  "name": "virtual-ai-concert-server",
+  "version": "1.0.0",
+  "description": "Real-time Socket.io & API server for Virtual AI Concert Room",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js"
+  },
+  "dependencies": {
+    "axios": "^1.7.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "multer": "^1.4.5-lts.1",
+    "socket.io": "^4.8.1",
+    "yt-search": "^2.12.1"
+  }
+}
