@@ -33,6 +33,7 @@ export default function App() {
   const [playbackClock, setPlaybackClock] = useState(0);
   const tanglishRequestRef = useRef(0);
   const activeLyricsLineRef = useRef(null);
+  const lastScrolledLyricsLineRef = useRef(-1);
   const ytPlayerRef = useRef(null);
   const localMediaRef = useRef(null);
   const isRemoteSync = useRef(false);
@@ -96,6 +97,18 @@ export default function App() {
     }, 250);
     return () => clearInterval(timer);
   }, [roomState.media?.currentTime, roomState.media?.source, roomState.media?.videoId]);
+
+  useEffect(() => {
+    const lines = (tanglishData.lyrics || '').split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
+    if (!lines.length) return;
+    let duration = 180;
+    try { duration = ytPlayerRef.current?.getDuration?.() || localMediaRef.current?.duration || 180; } catch {}
+    const index = Math.min(lines.length - 1, Math.max(0, Math.floor((playbackClock / Math.max(duration, 1)) * lines.length)));
+    if (roomState.media?.isPlaying && index !== lastScrolledLyricsLineRef.current && activeLyricsLineRef.current) {
+      activeLyricsLineRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      lastScrolledLyricsLineRef.current = index;
+    }
+  }, [playbackClock, tanglishData.lyrics]);
 
   const handleCreateRoom = () => {
     const generatedId = Math.random().toString(36).substring(2, 8).toUpperCase();
