@@ -136,7 +136,7 @@ function readLocalAvatar(value) {
 export default function ConcertStage3D({ users, isPlaying, environment = 'festival', lightSticks = [] }) {
   const palette = ['#6366f1', '#ec4899', '#10b981', '#f59e0b', '#8b5cf6'];
   return (
-    <div className="w-full h-full rounded-2xl overflow-hidden bg-gradient-to-b from-indigo-950 via-slate-900 to-black border border-indigo-500/30 relative">
+    <div className="w-full rounded-2xl overflow-hidden bg-gradient-to-b from-indigo-950 via-slate-900 to-black border border-indigo-500/30 relative" style={{ height: "clamp(300px, 42vh, 440px)" }}>
       <Canvas camera={{ position: [0, 2.1, 6.1], fov: 48 }}><color attach="background" args={[environment === "beach" ? "#4b2b19" : environment === "stadium" ? "#03152b" : environment === "club" ? "#021b19" : environment === "rooftop" ? "#160d2a" : "#09051c"]} />
         <fog attach="fog" args={[environment === 'beach' ? '#9a5b32' : environment === 'stadium' ? '#07172b' : environment === 'club' ? '#062d2a' : '#160d2a', 8, 19]} />
         <StageLights isPlaying={isPlaying} environment={environment} />
