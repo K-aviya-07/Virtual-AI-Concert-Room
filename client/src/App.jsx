@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import ConcertStage3D from './components/ConcertStage3D';
 import AvatarCreatorModal from './components/AvatarCreatorModal';
+import ConcertFeatures from './components/ConcertFeatures';
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:5000';
 const socket = io(SERVER_URL);
@@ -21,6 +22,7 @@ export default function App() {
   const [showAvatarModal, setShowAvatarModal] = useState(false);
   const [roomState, setRoomState] = useState({ users: [], media: {} });
   const [copied, setCopied] = useState(false);
+  const [cinematic, setCinematic] = useState(false);
   const [selectedSource, setSelectedSource] = useState('youtube');
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
@@ -32,6 +34,8 @@ export default function App() {
 
   useEffect(() => {
     socket.on('room-state', setRoomState);
+    const handleRoomAction = (event) => { const detail = event.detail || {}; if (detail.roomId === roomId) socket.emit('room-action', detail); };
+    window.addEventListener('vai-room-action', handleRoomAction);
     socket.on('media-updated', (media) => setRoomState((prev) => ({ ...prev, media })));
     socket.on('playback-synced', ({ isPlaying, currentTime, mode }) => {
       isRemoteSync.current = true;
@@ -55,11 +59,12 @@ export default function App() {
       setTimeout(() => { isRemoteSync.current = false; }, 1500);
     });
     return () => {
+      window.removeEventListener('vai-room-action', handleRoomAction);
       socket.off('room-state');
       socket.off('media-updated');
       socket.off('playback-synced');
     };
-  }, []);
+  }, [roomId]);
 
   useEffect(() => {
     const timer = setTimeout(async () => {
@@ -194,7 +199,7 @@ export default function App() {
         <div className="flex items-center gap-3"><div className="p-2 rounded-xl bg-indigo-600"><Music className="w-5 h-5" /></div><div><h1 className="font-extrabold">Virtual AI Concert Room</h1><p className="text-xs text-slate-400">Room: <span className="font-mono text-indigo-300">{roomId}</span></p></div></div>
         <div className="flex items-center gap-2"><span className="text-xs text-slate-400 flex items-center gap-1"><Users className="w-4 h-4" />{users.length} online</span><button onClick={copyRoomCode} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold flex items-center gap-1">{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}{copied ? 'Copied' : 'Copy code'}</button><button onClick={() => setStep('source-select')} className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-semibold">Switch Source</button><button onClick={() => setStep('lobby')} className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs font-semibold">Leave room</button></div>
       </header>
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 p-4 md:p-6 max-w-[1800px] w-full mx-auto">
+      <div className={"flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 p-4 md:p-6 max-w-[1800px] w-full mx-auto " + (cinematic ? "cinematic-mode" : "")}>
         <aside className="lg:col-span-3 concert-panel rounded-3xl p-4 flex flex-col gap-4 min-h-[300px]">
           <div className="flex gap-2">
             <button onClick={() => setSelectedSource('youtube')} className={`flex-1 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${selectedSource === 'youtube' ? 'bg-rose-600 text-white' : 'bg-slate-800 text-slate-400'}`}><Youtube className="w-4 h-4" /> YouTube</button>
@@ -208,7 +213,7 @@ export default function App() {
           </>}
         </aside>
         <main className="lg:col-span-6 flex flex-col gap-4 min-h-[500px]">
-          <div className="flex-1 min-h-[320px]"><ConcertStage3D users={users} isPlaying={!!media?.isPlaying} /></div>
+          <div className="flex-1 min-h-[320px]"><ConcertStage3D users={users} isPlaying={!!media?.isPlaying} environment={roomState.features?.environment || "festival"} lightSticks={roomState.features?.lightSticks || []} /></div>
           <section className="concert-panel rounded-3xl p-4 md:p-5 space-y-4">
             <div className="flex items-center justify-between gap-2"><div className="min-w-0"><p className="text-xs text-indigo-400 font-semibold">NOW PLAYING (SYNCED)</p><h3 className="font-bold text-sm truncate">{media?.title || 'No song selected'}</h3></div><div className="flex items-center gap-1.5 bg-slate-800 p-1 rounded-xl"><button onClick={() => broadcastPlayback(media?.isPlaying, media?.currentTime || 0, 'video')} className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${media?.mode !== 'audio' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}><Video className="inline w-3.5 h-3.5" /> Video</button><button onClick={() => broadcastPlayback(media?.isPlaying, media?.currentTime || 0, 'audio')} className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${media?.mode === 'audio' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}><Headphones className="inline w-3.5 h-3.5" /> Audio</button></div></div>
             {media?.source === 'youtube' && media?.videoId && <div className={media?.mode === 'audio' ? 'h-0 overflow-hidden' : 'rounded-xl overflow-hidden w-full min-h-[320px] md:min-h-[440px] xl:min-h-[520px]'}><YouTube videoId={media.videoId} opts={{ width: '100%', height: '480', playerVars: { autoplay: 1, controls: 1, rel: 0 } }} onReady={(e) => { ytPlayerRef.current = e.target; const current = roomState.media || {}; if (current.source === 'youtube' && current.videoId === media.videoId) { isRemoteSync.current = true; if (current.isPlaying) e.target.playVideo(); else e.target.pauseVideo(); if (Number.isFinite(current.currentTime) && current.currentTime > 1) e.target.seekTo(current.currentTime, true); setTimeout(() => { isRemoteSync.current = false; }, 1500); } }} onPlay={(e) => { if (!isRemoteSync.current) broadcastPlayback(true, e.target.getCurrentTime()); }} onPause={(e) => { if (!isRemoteSync.current) broadcastPlayback(false, e.target.getCurrentTime()); }} /></div>}
@@ -238,6 +243,7 @@ export default function App() {
             </div>
             <div className="mt-4 flex items-center gap-2 text-xs text-slate-500"><Music2 className="w-4 h-4 text-cyan-300" /> Music. Friends. One stage.</div>
           </section>
+          <ConcertFeatures roomId={roomId} roomState={roomState} cinematic={cinematic} onCinematicToggle={() => setCinematic((value) => !value)} />
         </aside>
       </div>
       {showAvatarModal && <AvatarCreatorModal onClose={() => setShowAvatarModal(false)} onAvatarCreated={handleAvatarCreated} />}
